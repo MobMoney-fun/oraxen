@@ -3,7 +3,9 @@ package io.th0rgal.oraxen.api;
 import io.th0rgal.oraxen.OraxenPlugin;
 import io.th0rgal.oraxen.configs.Message;
 import io.th0rgal.oraxen.configs.Settings;
+import io.th0rgal.oraxen.items.CompiledItemTemplate;
 import io.th0rgal.oraxen.items.ItemBuilder;
+import io.th0rgal.oraxen.items.ItemCompiler;
 import io.th0rgal.oraxen.items.ItemLoader;
 import io.th0rgal.oraxen.items.ModelData;
 import io.th0rgal.oraxen.mechanics.MechanicFactory;
@@ -30,6 +32,7 @@ import io.th0rgal.oraxen.mechanics.provided.gameplay.furniture.FurnitureModelDat
 import javax.annotation.Nullable;
 import java.io.File;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map.Entry;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -105,7 +108,8 @@ public class OraxenItems {
             }
             registry = new RegistrySnapshot(immutableItemMap(loadedMap),
                     Collections.unmodifiableMap(new HashMap<>(loadedItemsById)),
-                    Collections.unmodifiableSet(new HashSet<>(loadedItems)));
+                    Collections.unmodifiableSet(new HashSet<>(loadedItems)),
+                    new ConcurrentHashMap<>());
         } catch (Exception e) {
             Logs.logError("Failed to load Oraxen items.");
             Logs.logError("Error; " + e.getMessage());
@@ -177,6 +181,14 @@ public class OraxenItems {
 
     public static ItemBuilder getItemById(final String id) {
         return getOptionalItemById(id).orElse(null);
+    }
+
+    public static @Nullable CompiledItemTemplate getCompiledItem(final String id) {
+        if (id == null) return null;
+        RegistrySnapshot snapshot = registry;
+        ItemBuilder builder = snapshot.itemById().get(id);
+        if (builder == null) return null;
+        return snapshot.compiledTemplates().computeIfAbsent(id, itemId -> ItemCompiler.compile(itemId, builder));
     }
 
     public static ItemBuilder getBuilderByItem(ItemStack item) {
@@ -284,9 +296,10 @@ public class OraxenItems {
 
     private record RegistrySnapshot(Map<File, Map<String, ItemBuilder>> map,
                                     Map<String, ItemBuilder> itemById,
-                                    Set<String> items) {
+                                    Set<String> items,
+                                    Map<String, CompiledItemTemplate> compiledTemplates) {
         private static RegistrySnapshot empty() {
-            return new RegistrySnapshot(Map.of(), Map.of(), Set.of());
+            return new RegistrySnapshot(Map.of(), Map.of(), Set.of(), Map.of());
         }
     }
 

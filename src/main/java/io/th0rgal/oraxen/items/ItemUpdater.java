@@ -56,6 +56,7 @@ import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.inventory.meta.MapMeta;
 import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -527,25 +528,30 @@ public class ItemUpdater implements Listener {
     }
 
     public static ItemStack updateItem(ItemStack oldItem) {
-        String id = OraxenItems.getIdByItem(oldItem);
+        if (oldItem == null) return null;
+        ItemMeta currentMeta = oldItem.getItemMeta();
+        if (currentMeta == null) return oldItem;
+        PersistentDataContainer currentPdc = currentMeta.getPersistentDataContainer();
+        String id = currentPdc.get(OraxenItems.ITEM_ID, PersistentDataType.STRING);
         if (id == null) return oldItem;
 
         // Oraxens Inventory adds a dumb PDC entry to items, this will remove them
         // Done here over [ItemsView] as this method is called anyway and supports old items
-        ItemUtils.editItemMeta(oldItem, itemMeta -> {
-            itemMeta.getPersistentDataContainer().remove(IF_UUID);
-            itemMeta.getPersistentDataContainer().remove(MF_GUI);
-        });
+        if (currentPdc.has(IF_UUID) || currentPdc.has(MF_GUI)) {
+            currentPdc.remove(IF_UUID);
+            currentPdc.remove(MF_GUI);
+            oldItem.setItemMeta(currentMeta);
+        }
 
         Optional<ItemBuilder> optionalBuilder = OraxenItems.getOptionalItemById(id);
         if (optionalBuilder.isEmpty() || optionalBuilder.get().getOraxenMeta().isNoUpdate()) return oldItem;
         ItemBuilder newItemBuilder = optionalBuilder.get();
 
         // O(1) 64-bit schema fingerprint fast-path: skip full rebuild when the item already
-        // matches the compiled template schema.
-        CompiledItemTemplate compiled = ItemCompiler.compile(id, newItemBuilder);
-        if (compiled.shouldIgnoreUpdates()) return oldItem;
-        Long storedHash = ItemCompiler.readSchemaHash(oldItem);
+        // matches the compiled template schema. Templates are compiled once per item load.
+        CompiledItemTemplate compiled = OraxenItems.getCompiledItem(id);
+        if (compiled == null || compiled.shouldIgnoreUpdates()) return oldItem;
+        Long storedHash = ItemCompiler.readSchemaHash(currentMeta);
         if (storedHash != null && compiled.matchesFingerprint(storedHash)) return oldItem;
 
         NMSHandler nmsHandler = NMSHandlers.getHandler();

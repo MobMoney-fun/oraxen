@@ -133,7 +133,11 @@ public final class ItemCompiler {
         if (item == null || !item.hasItemMeta()) {
             return null;
         }
-        ItemMeta meta = item.getItemMeta();
+        return readSchemaHash(item.getItemMeta());
+    }
+
+    @Nullable
+    public static Long readSchemaHash(@Nullable ItemMeta meta) {
         if (meta == null) {
             return null;
         }
